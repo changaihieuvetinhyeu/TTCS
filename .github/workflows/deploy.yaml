@@ -1,0 +1,313 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Deployment target
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+      ref:
+        description: Git ref to deploy (use `develop` for staging, `main` for production)
+        required: true
+        default: develop
+
+concurrency:
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.environment || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  prepare:
+    name: Prepare Deployment
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.prepare.outputs.environment }}
+      ref: ${{ steps.prepare.outputs.ref }}
+      compose_file: ${{ steps.prepare.outputs.compose_file }}
+      image_tag: ${{ steps.resolve.outputs.image_tag }}
+      image_namespace: ${{ steps.resolve.outputs.image_namespace }}
+      should_deploy: ${{ steps.prepare.outputs.should_deploy }}
+    steps:
+      - id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          environment=""
+          deploy_ref=""
+          should_deploy="false"
+          checkout_ref=""
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            environment="${{ github.event.inputs.environment }}"
+            deploy_ref="${{ github.event.inputs.ref }}"
+            checkout_ref="${{ github.event.inputs.ref }}"
+
+            case "$environment:$deploy_ref" in
+              staging:develop|production:main) ;;
+              *)
+                echo "Manual staging deploys must use ref=develop and production deploys must use ref=main"
+                exit 1
+                ;;
+            esac
+
+            should_deploy="true"
+          elif [[ "${{ github.event.workflow_run.conclusion }}" == "success" ]]; then
+            case "${{ github.event.workflow_run.head_branch }}" in
+              develop)
+                environment="staging"
+                deploy_ref="develop"
+                checkout_ref="${{ github.event.workflow_run.head_sha }}"
+                should_deploy="true"
+                ;;
+            esac
+          fi
+
+          case "$environment" in
+            production) compose_file="infra/compose.prod.yaml" ;;
+            staging) compose_file="infra/compose.dev.yaml" ;;
+            *) compose_file="" ;;
+          esac
+
+          echo "environment=$environment" >> "$GITHUB_OUTPUT"
+          echo "ref=$deploy_ref" >> "$GITHUB_OUTPUT"
+          echo "compose_file=$compose_file" >> "$GITHUB_OUTPUT"
+          echo "checkout_ref=$checkout_ref" >> "$GITHUB_OUTPUT"
+          echo "should_deploy=$should_deploy" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v6
+        if: steps.prepare.outputs.should_deploy == 'true'
+        with:
+          ref: ${{ steps.prepare.outputs.checkout_ref }}
+
+      - id: resolve
+        if: steps.prepare.outputs.should_deploy == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            image_tag="$(git rev-parse HEAD)"
+          else
+            image_tag="${{ github.event.workflow_run.head_sha }}"
+          fi
+
+          image_namespace="$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+
+          echo "image_tag=$image_tag" >> "$GITHUB_OUTPUT"
+          echo "image_namespace=$image_namespace" >> "$GITHUB_OUTPUT"
+
+  approval:
+    name: Approval Gate
+    runs-on: ubuntu-latest
+    needs: prepare
+    if: needs.prepare.outputs.should_deploy == 'true'
+    environment: ${{ needs.prepare.outputs.environment }}
+    steps:
+      - name: Approved deployment
+        run: echo "Deployment approved for ${{ needs.prepare.outputs.environment }}"
+
+  deploy:
+    name: Deploy Stack
+    runs-on:
+      - self-hosted
+      - linux
+    needs:
+      - prepare
+      - approval
+    if: needs.prepare.outputs.should_deploy == 'true'
+    environment: ${{ needs.prepare.outputs.environment }}
+    steps:
+      - name: Validate runner prerequisites
+        run: |
+          command -v git >/dev/null
+          command -v docker >/dev/null
+          docker compose version >/dev/null
+
+      - name: Deploy locally on self-hosted runner
+        env:
+          DEPLOY_ENV: ${{ needs.prepare.outputs.environment }}
+          DEPLOY_COMPOSE_FILE: ${{ needs.prepare.outputs.compose_file }}
+          IMAGE_REGISTRY: ${{ env.REGISTRY }}
+          IMAGE_NAMESPACE: ${{ needs.prepare.outputs.image_namespace }}
+          IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          REPO_URL: https://github.com/${{ github.repository }}.git
+          REPO_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$DEPLOY_PATH/.deploy_backup"
+          cd "$DEPLOY_PATH"
+
+          if [[ ! -d .git ]]; then
+            echo "Repository is missing at $DEPLOY_PATH"
+            exit 1
+          fi
+
+          git rev-parse HEAD > ".deploy_backup/${DEPLOY_ENV}.repo_sha"
+          if [[ -f .deploy.env ]]; then
+            cp .deploy.env ".deploy_backup/${DEPLOY_ENV}.env"
+          fi
+
+          repo_auth_header="$(printf 'x-access-token:%s' "$REPO_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic ${repo_auth_header}" \
+            fetch --prune "$REPO_URL" "$IMAGE_TAG"
+          git checkout --force FETCH_HEAD
+
+          cat > .deploy.env <<DEPLOY_ENV_FILE
+          IMAGE_REGISTRY=${IMAGE_REGISTRY}
+          IMAGE_NAMESPACE=${IMAGE_NAMESPACE}
+          IMAGE_TAG=${IMAGE_TAG}
+          DEPLOY_ENV=${DEPLOY_ENV}
+          DEPLOY_ENV_FILE
+
+          printf '%s\n' "$GHCR_TOKEN" | docker login "$IMAGE_REGISTRY" -u "$GHCR_USERNAME" --password-stdin
+
+          bash scripts/prepare_compose_env.sh
+          docker compose --env-file .deploy.env -f infra/compose.yaml -f "$DEPLOY_COMPOSE_FILE" config -q
+          docker compose --env-file .deploy.env -f infra/compose.yaml -f "$DEPLOY_COMPOSE_FILE" pull frontend graphrag-api asr tts
+          docker compose --env-file .deploy.env -f infra/compose.yaml -f "$DEPLOY_COMPOSE_FILE" up -d --no-build --remove-orphans
+
+  smoke-test:
+    name: Smoke Test
+    runs-on:
+      - self-hosted
+      - linux
+    needs:
+      - prepare
+      - deploy
+    if: needs.prepare.outputs.should_deploy == 'true'
+    environment: ${{ needs.prepare.outputs.environment }}
+    steps:
+      - name: Run deployment smoke test
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          APP_URL: ${{ secrets.APP_URL }}
+          API_HEALTH_URL: ${{ secrets.API_HEALTH_URL }}
+          SMOKE_RETRIES: "18"
+          SMOKE_DELAY_SECONDS: "10"
+        run: bash "$DEPLOY_PATH/tests/smoke/smoke_test.sh"
+
+  llmops-evals:
+    name: LLMOps Validation
+    runs-on:
+      - self-hosted
+      - linux
+    needs:
+      - prepare
+      - deploy
+      - smoke-test
+    if: needs.prepare.outputs.should_deploy == 'true'
+    environment: ${{ needs.prepare.outputs.environment }}
+    steps:
+      - name: Run blocking LLM eval gate
+        env:
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          APP_URL: ${{ secrets.APP_URL }}
+          RELEASE_CHECK_SKIP_SMOKE: "true"
+          RUN_LEGACY_EVALS: "false"
+          RUN_GRAPHRAG_EVALS: "true"
+          GRAPHRAG_API_BASE_URL: ${{ format('{0}/api', secrets.APP_URL) }}
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          python3 -m pip install --user requests
+          bash scripts/release_check.sh
+
+  rollback:
+    name: Rollback
+    runs-on:
+      - self-hosted
+      - linux
+    needs:
+      - prepare
+      - deploy
+      - smoke-test
+      - llmops-evals
+    if: needs.prepare.outputs.should_deploy == 'true' && failure()
+    environment: ${{ needs.prepare.outputs.environment }}
+    steps:
+      - name: Validate runner prerequisites
+        run: |
+          command -v git >/dev/null
+          command -v docker >/dev/null
+          docker compose version >/dev/null
+
+      - name: Restore previous revision
+        env:
+          DEPLOY_ENV: ${{ needs.prepare.outputs.environment }}
+          DEPLOY_COMPOSE_FILE: ${{ needs.prepare.outputs.compose_file }}
+          IMAGE_REGISTRY: ${{ env.REGISTRY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          GHCR_USERNAME: ${{ secrets.GHCR_USERNAME }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          REPO_URL: https://github.com/${{ github.repository }}.git
+          REPO_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          cd "$DEPLOY_PATH"
+
+          if [[ ! -f ".deploy_backup/${DEPLOY_ENV}.repo_sha" ]]; then
+            echo "No rollback revision recorded"
+            exit 1
+          fi
+
+          if [[ ! -f ".deploy_backup/${DEPLOY_ENV}.env" ]]; then
+            echo "No rollback environment file recorded"
+            exit 1
+          fi
+
+          previous_sha="$(cat ".deploy_backup/${DEPLOY_ENV}.repo_sha")"
+          cp ".deploy_backup/${DEPLOY_ENV}.env" .deploy.env
+
+          repo_auth_header="$(printf 'x-access-token:%s' "$REPO_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic ${repo_auth_header}" \
+            fetch --prune "$REPO_URL" "$previous_sha"
+          git checkout --force FETCH_HEAD
+
+          printf '%s\n' "$GHCR_TOKEN" | docker login "$IMAGE_REGISTRY" -u "$GHCR_USERNAME" --password-stdin
+
+          bash scripts/prepare_compose_env.sh
+          docker compose --env-file .deploy.env -f infra/compose.yaml -f "$DEPLOY_COMPOSE_FILE" config -q
+          docker compose --env-file .deploy.env -f infra/compose.yaml -f "$DEPLOY_COMPOSE_FILE" pull frontend graphrag-api asr tts
+          docker compose --env-file .deploy.env -f infra/compose.yaml -f "$DEPLOY_COMPOSE_FILE" up -d --no-build --remove-orphans
+
+  summary:
+    name: Deployment Summary
+    runs-on: ubuntu-latest
+    needs:
+      - prepare
+      - deploy
+      - smoke-test
+      - llmops-evals
+      - rollback
+    if: always() && needs.prepare.outputs.should_deploy == 'true'
+    steps:
+      - name: Write summary
+        run: |
+          echo "## Deployment result" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Environment: ${{ needs.prepare.outputs.environment }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Ref: ${{ needs.prepare.outputs.ref }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image tag: ${{ needs.prepare.outputs.image_tag }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Deploy: ${{ needs.deploy.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Smoke test: ${{ needs['smoke-test'].result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- LLMOps evals: ${{ needs['llmops-evals'].result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Rollback: ${{ needs.rollback.result }}" >> "$GITHUB_STEP_SUMMARY"

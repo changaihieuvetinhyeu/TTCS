@@ -1,0 +1,412 @@
+name: clinic-vtuber-assistant
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16-trixie
+    container_name: clinic-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-clinic}
+      POSTGRES_USER: ${POSTGRES_USER:-clinic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clinic}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $${POSTGRES_USER:-clinic} -d $${POSTGRES_DB:-clinic} -h 127.0.0.1 || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: clinic-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  vllm-dpo:
+    image: vllm/vllm-openai:latest
+    container_name: clinic-vllm-dpo
+    ipc: host
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${VLLM_DEVICE_ID:-0}
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      PYTORCH_NVML_BASED_CUDA_CHECK: "1"
+    command: >
+      --model ${VLLM_MODEL_PATH:-/models/Qwen3.5-9B-AWQ}
+      --served-model-name ${LLM_MODEL:-qwen3_5_9b_awq}
+      --host 0.0.0.0
+      --port 8000
+      --api-key ${LLM_API_KEY:-local-dev}
+      --max-model-len ${VLLM_MAX_MODEL_LEN:-16384}
+      --gpu-memory-utilization ${VLLM_GPU_MEMORY_UTILIZATION:-0.60}
+      --max-num-seqs ${VLLM_MAX_NUM_SEQS:-4}
+      --quantization ${VLLM_QUANTIZATION:-awq}
+      --reasoning-parser qwen3
+      --default-chat-template-kwargs '{"enable_thinking": false}'
+    ports:
+      - "${VLLM_PORT:-8000}:8000"
+    volumes:
+      - ${HOST_MODEL_DIR:-/home/llm/models}:/models:ro
+      - ${HOST_HF_CACHE:-/home/llm/.cache/huggingface}:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${VLLM_DEVICE_ID:-0}"]
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import sys,urllib.request; req=urllib.request.Request('http://127.0.0.1:8000/health', headers={'Authorization':'Bearer ${LLM_API_KEY:-local-dev}'}); sys.exit(0 if urllib.request.urlopen(req, timeout=5).status == 200 else 1)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 60s
+    restart: unless-stopped
+
+  tts:
+    build:
+      context: ./services/tts
+    container_name: clinic-tts
+    environment:
+      APP_PORT: 8010
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      OMNIVOICE_MODEL_ID: ${OMNIVOICE_MODEL_ID:-splendor1811/omnivoice-vietnamese}
+      OMNIVOICE_DEVICE_MAP: ${OMNIVOICE_DEVICE_MAP:-cuda:0}
+      OMNIVOICE_DTYPE: ${OMNIVOICE_DTYPE:-float16}
+      OMNIVOICE_DEFAULT_LANGUAGE: vi
+      OMNIVOICE_GENERATION_LANGUAGE: vietnamese
+      OMNIVOICE_NUM_STEP: ${OMNIVOICE_NUM_STEP:-16}
+      OMNIVOICE_SEED: ${OMNIVOICE_SEED:-1811}
+      OMNIVOICE_MAX_TEXT_CHARS_PER_CHUNK: ${OMNIVOICE_MAX_TEXT_CHARS_PER_CHUNK:-1800}
+      OMNIVOICE_CHUNK_PAUSE_MS: ${OMNIVOICE_CHUNK_PAUSE_MS:-0}
+      OMNIVOICE_EMPTY_CACHE_AFTER_REQUEST: ${OMNIVOICE_EMPTY_CACHE_AFTER_REQUEST:-true}
+      OMNIVOICE_FALLBACK_TO_CPU_ON_OOM: ${OMNIVOICE_FALLBACK_TO_CPU_ON_OOM:-true}
+      OMNIVOICE_CPU_DEVICE_MAP: ${OMNIVOICE_CPU_DEVICE_MAP:-cpu}
+      NVIDIA_VISIBLE_DEVICES: ${TTS_DEVICE_ID:-0}
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+    ports:
+      - "${TTS_PORT:-8010}:8010"
+    volumes:
+      - ${HOST_MODEL_DIR:-/home/llm/models}:/models
+      - ${HOST_HF_CACHE:-/home/llm/.cache/huggingface}:/home/app/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${TTS_DEVICE_ID:-0}"]
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=5).status == 200 else 1)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  asr:
+    build:
+      context: ./services/asr
+    container_name: clinic-asr
+    environment:
+      APP_PORT: 8020
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ASR_DEFAULT_LANGUAGE: ${ASR_DEFAULT_LANGUAGE:-vi}
+      ASR_MODEL_DOWNLOAD_URL: ${ASR_MODEL_DOWNLOAD_URL:-https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-zipformer-vi-30M-int8-2026-02-09.tar.bz2}
+      ASR_MODEL_DIR: ${ASR_MODEL_DIR:-/models/asr/sherpa-onnx-zipformer-vi-30M-int8-2026-02-09}
+      ASR_NUM_THREADS: ${ASR_NUM_THREADS:-4}
+      ASR_FFMPEG_BIN: ${ASR_FFMPEG_BIN:-ffmpeg}
+      ASR_DOWNLOAD_TIMEOUT_SEC: ${ASR_DOWNLOAD_TIMEOUT_SEC:-600}
+      ASR_DECODE_TIMEOUT_SEC: ${ASR_DECODE_TIMEOUT_SEC:-180}
+    ports:
+      - "${ASR_PORT:-8020}:8020"
+    volumes:
+      - ${HOST_MODEL_DIR:-/home/llm/models}:/models
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8020/health', timeout=5).status == 200 else 1)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./services/api
+    container_name: clinic-api
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      APP_PORT: 8080
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://clinic:clinic@postgres:5432/clinic}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://vllm-dpo:8000}
+      LLM_API_KEY: ${LLM_API_KEY:-local-dev}
+      LLM_MODEL: ${LLM_MODEL:-qwen3_5_9b_awq}
+      EMBED_MODEL: ${EMBED_MODEL:-BAAI/bge-m3}
+      RERANK_MODEL: ${RERANK_MODEL:-BAAI/bge-reranker-base}
+      ENABLE_RERANK: ${ENABLE_RERANK:-false}
+      ENABLE_TTS: ${ENABLE_TTS:-true}
+      TTS_BASE_URL: ${TTS_BASE_URL:-http://tts:8010}
+      TTS_TIMEOUT_SEC: ${TTS_TIMEOUT_SEC:-240}
+      ENABLE_ASR: ${ENABLE_ASR:-true}
+      ASR_BASE_URL: ${ASR_BASE_URL:-http://asr:8020}
+      ASR_TIMEOUT_SEC: ${ASR_TIMEOUT_SEC:-180}
+      USE_GRAPHRAG_PROXY: ${USE_GRAPHRAG_PROXY:-false}
+      GRAPHRAG_API_BASE_URL: ${GRAPHRAG_API_BASE_URL:-http://graphrag-api:8090}
+      API_AUTH_ENABLED: ${API_AUTH_ENABLED:-false}
+      API_PROXY_TOKEN: ${API_PROXY_TOKEN:-}
+      API_RATE_LIMIT_ENABLED: ${API_RATE_LIMIT_ENABLED:-false}
+      EXPOSE_DETAILED_HEALTH: ${EXPOSE_DETAILED_HEALTH:-true}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      vllm-dpo:
+        condition: service_healthy
+      tts:
+        condition: service_healthy
+      asr:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health/live', timeout=5).status == 200 else 1)\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+    container_name: clinic-web
+    volumes:
+      - ${LIVE2D_MODEL_HOST_PATH:-/home/llm/AnhNT/tuzi_mian_extracted}:/usr/share/nginx/html/live2d/tuzi_mian:ro
+    ports:
+      - "${WEB_PORT:-4173}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  adminer:
+    image: adminer:5
+    container_name: clinic-adminer
+    ports:
+      - "${ADMINER_PORT:-8081}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  neo4j:
+    image: neo4j:5.26
+    container_name: clinic-neo4j
+    profiles: ["graph"]
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-clinic-neo4j}
+      NEO4J_server_memory_pagecache_size: ${NEO4J_PAGECACHE_SIZE:-1G}
+      NEO4J_server_memory_heap_initial__size: ${NEO4J_HEAP_INITIAL:-1G}
+      NEO4J_server_memory_heap_max__size: ${NEO4J_HEAP_MAX:-1G}
+      NEO4J_PLUGINS: '["apoc"]'
+    ports:
+      - "${NEO4J_HTTP_PORT:-7474}:7474"
+      - "${NEO4J_BOLT_PORT:-7687}:7687"
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "cypher-shell -a bolt://127.0.0.1:7687 -u neo4j -p \"${NEO4J_PASSWORD:-clinic-neo4j}\" \"RETURN 1\" || exit 1",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 40s
+    restart: unless-stopped
+
+  graphrag-api:
+    build:
+      context: ./services/graphrag
+    container_name: clinic-graphrag-api
+    profiles: ["graph"]
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      APP_PORT: 8090
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://clinic:clinic@postgres:5432/clinic}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://vllm-dpo:8000}
+      LLM_API_KEY: ${LLM_API_KEY:-local-dev}
+      LLM_MODEL: ${LLM_MODEL:-qwen3_5_9b_awq}
+      ENABLE_TTS: ${ENABLE_TTS:-true}
+      TTS_BASE_URL: ${TTS_BASE_URL:-http://tts:8010}
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-clinic-neo4j}
+      NEO4J_USERNAME: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-clinic-neo4j}
+      NEO4J_DATABASE: neo4j
+      API_AUTH_ENABLED: ${API_AUTH_ENABLED:-false}
+      API_PROXY_TOKEN: ${API_PROXY_TOKEN:-}
+      NVIDIA_VISIBLE_DEVICES: ${GRAPHRAG_DEVICE_ID:-0}
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    ports:
+      - "${GRAPHRAG_PORT:-8090}:8090"
+    volumes:
+      - ${HOST_HF_CACHE:-/home/llm/.cache/huggingface}:/home/app/.cache/huggingface
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      vllm-dpo:
+        condition: service_healthy
+      tts:
+        condition: service_healthy
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GRAPHRAG_DEVICE_ID:-0}"]
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=5).status == 200 else 1)\"",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 300s
+    restart: unless-stopped
+
+  graphrag-sync:
+    build:
+      context: ./services/graphrag
+    container_name: clinic-graphrag-sync
+    profiles: ["jobs"]
+    command: ["python", "-m", "app.sync"]
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-clinic-neo4j}
+      NEO4J_USERNAME: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-clinic-neo4j}
+      NEO4J_DATABASE: neo4j
+      KG_CSV_PATH: /app/kg.csv
+      KG_IMPORT_BATCH_SIZE: ${KG_IMPORT_BATCH_SIZE:-5000}
+      KG_IMPORT_ALLOWED_ENTITY_TYPES: ${KG_IMPORT_ALLOWED_ENTITY_TYPES:-}
+      KG_IMPORT_ALLOWED_RELATIONS: ${KG_IMPORT_ALLOWED_RELATIONS:-}
+      GRAPHRAG_SYNC_WIPE: ${GRAPHRAG_SYNC_WIPE:-false}
+    volumes:
+      - ./kg.csv:/app/kg.csv:ro
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    restart: "no"
+
+  graphrag-umls-sync:
+    build:
+      context: ./services/graphrag
+      dockerfile: Dockerfile.umls
+    container_name: clinic-graphrag-umls-sync
+    profiles: ["jobs"]
+    command: ["python", "-m", "app.umls_sync"]
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-clinic-neo4j}
+      NEO4J_USERNAME: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-clinic-neo4j}
+      NEO4J_DATABASE: neo4j
+      UMLS_SOURCE_DIR: ${UMLS_SOURCE_DIR:-/app/data/umls}
+      UMLS_IMPORT_BATCH_SIZE: ${UMLS_IMPORT_BATCH_SIZE:-5000}
+      UMLS_IMPORT_LANGS: ${UMLS_IMPORT_LANGS:-ENG}
+      UMLS_IMPORT_ALLOWED_SABS: ${UMLS_IMPORT_ALLOWED_SABS:-}
+      UMLS_IMPORT_ALLOWED_RELATIONS: ${UMLS_IMPORT_ALLOWED_RELATIONS:-}
+      UMLS_IMPORT_ALLOWED_SUPPRESS: ${UMLS_IMPORT_ALLOWED_SUPPRESS:-N}
+      UMLS_IMPORT_SKIP_SELF_RELATIONS: ${UMLS_IMPORT_SKIP_SELF_RELATIONS:-true}
+      UMLS_IMPORT_INCLUDE_DEFINITIONS: ${UMLS_IMPORT_INCLUDE_DEFINITIONS:-true}
+      UMLS_IMPORT_PROGRESS_EVERY: ${UMLS_IMPORT_PROGRESS_EVERY:-50000}
+      UMLS_SYNC_WIPE: ${UMLS_SYNC_WIPE:-false}
+    volumes:
+      - ./data/umls:/app/data/umls:ro
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    restart: "no"
+
+  ingest:
+    build:
+      context: ./services/ingest
+    container_name: clinic-ingest
+    profiles: ["jobs"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://clinic:clinic@postgres:5432/clinic}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://vllm-dpo:8000}
+      LLM_API_KEY: ${LLM_API_KEY:-local-dev}
+      LLM_MODEL: ${LLM_MODEL:-qwen3_5_9b_awq}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data
+      - ${HOST_HF_CACHE:-/home/llm/.cache/huggingface}:/home/app/.cache/huggingface
+    restart: "no"
+
+volumes:
+  postgres_data:
+  redis_data:
+  neo4j_data:
+  neo4j_logs:

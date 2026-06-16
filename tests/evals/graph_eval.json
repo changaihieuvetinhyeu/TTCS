@@ -1,0 +1,22 @@
+[
+  {
+    "type": "route",
+    "query": "Trước khi xét nghiệm máu có cần nhịn ăn và có được uống nước không?",
+    "expected_mode": "graph_augmented"
+  },
+  {
+    "type": "entity_match",
+    "query": "Xét nghiệm máu và nhịn ăn có liên quan gì?",
+    "expected_entities": ["xét nghiệm máu", "nhịn ăn"]
+  },
+  {
+    "type": "neighbors",
+    "entity": "xét nghiệm máu",
+    "must_have_relation": "requires_preparation"
+  },
+  {
+    "type": "citation_grounding",
+    "question": "Trước khi xét nghiệm máu có cần nhịn ăn không?",
+    "must_have_citation": true
+  }
+]

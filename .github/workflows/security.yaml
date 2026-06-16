@@ -1,0 +1,111 @@
+name: Security
+
+on:
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  trivy-fs:
+    name: Trivy Repository Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Run Trivy filesystem scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,config
+          severity: HIGH,CRITICAL
+          format: sarif
+          output: trivy-results.sarif
+          exit-code: "1"
+
+      - name: Upload Trivy results
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif
+
+  python-audit:
+    name: Python Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Audit Python dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install pip-audit
+          services=(api ingest graphrag asr tts)
+          findings=0
+          echo "## Python dependency audit" >> "$GITHUB_STEP_SUMMARY"
+          for service in "${services[@]}"; do
+            report="$(mktemp)"
+            if pip-audit -r "services/$service/requirements.txt" >"$report" 2>&1; then
+              echo "- $service: no known vulnerabilities" >> "$GITHUB_STEP_SUMMARY"
+            else
+              findings=1
+              echo "- $service: audit reported issues, see job log for details" >> "$GITHUB_STEP_SUMMARY"
+              echo "::group::pip-audit $service"
+              cat "$report"
+              echo "::endgroup::"
+            fi
+          done
+          if [[ "$findings" -eq 1 ]]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "Python audit failed because at least one service has known vulnerabilities." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+  node-audit:
+    name: Node Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+
+      - name: Audit Node dependencies
+        shell: bash
+        run: |
+          apps=(apps/web AStarCare)
+          findings=0
+          echo "## Node dependency audit" >> "$GITHUB_STEP_SUMMARY"
+          for app in "${apps[@]}"; do
+            report="$(mktemp)"
+            (
+              cd "$app"
+              npm ci
+              npm audit --audit-level=high
+            ) >"$report" 2>&1 || findings=1
+            if grep -qi "found 0 vulnerabilities" "$report"; then
+              echo "- $app: no high-severity vulnerabilities" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- $app: audit reported issues, see job log for details" >> "$GITHUB_STEP_SUMMARY"
+              echo "::group::npm audit $app"
+              cat "$report"
+              echo "::endgroup::"
+            fi
+          done
+          if [[ "$findings" -eq 1 ]]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "Node audit failed because at least one frontend has high-severity vulnerabilities." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

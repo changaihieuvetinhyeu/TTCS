@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: tts
+spec:
+  selector:
+    app.kubernetes.io/name: clinic-tts
+  ports:
+    - name: http
+      port: 8010
+      targetPort: 8010
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clinic-tts
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: clinic-tts
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: clinic-tts
+        app.kubernetes.io/component: speech
+    spec:
+      containers:
+        - name: tts
+          image: clinic-tts:k3s
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - secretRef:
+                name: clinic-tts-env
+          env:
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: compute,utility
+            - name: PYTORCH_CUDA_ALLOC_CONF
+              value: expandable_segments:True
+          ports:
+            - name: http
+              containerPort: 8010
+          resources:
+            requests:
+              cpu: "2"
+              memory: 6Gi
+            limits:
+              cpu: "4"
+              memory: 12Gi
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: hf-cache
+              mountPath: /home/app/.cache/huggingface
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+      volumes:
+        - name: models
+          hostPath:
+            path: /home/llm/models
+            type: Directory
+        - name: hf-cache
+          hostPath:
+            path: /home/llm/.cache/huggingface
+            type: DirectoryOrCreate

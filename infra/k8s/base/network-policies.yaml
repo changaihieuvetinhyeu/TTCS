@@ -1,0 +1,212 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clinic-web-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: clinic-web
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-graphrag-api
+      ports:
+        - protocol: TCP
+          port: 8090
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clinic-graphrag-api-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: clinic-graphrag-api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-web
+      ports:
+        - protocol: TCP
+          port: 8090
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-redis
+      ports:
+        - protocol: TCP
+          port: 6379
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-neo4j
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-neo4j-umls
+      ports:
+        - protocol: TCP
+          port: 7687
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-vllm
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-asr
+      ports:
+        - protocol: TCP
+          port: 8020
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-tts
+      ports:
+        - protocol: TCP
+          port: 8010
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clinic-redis-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: clinic-redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-graphrag-api
+      ports:
+        - protocol: TCP
+          port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clinic-neo4j-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: clinic-neo4j
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: job
+      ports:
+        - protocol: TCP
+          port: 7687
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clinic-neo4j-umls-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: clinic-neo4j-umls
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: api
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: job
+      ports:
+        - protocol: TCP
+          port: 7687
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clinic-asr-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: clinic-asr
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-graphrag-api
+      ports:
+        - protocol: TCP
+          port: 8020
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clinic-tts-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: clinic-tts
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-graphrag-api
+      ports:
+        - protocol: TCP
+          port: 8010
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clinic-vllm-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: clinic-vllm
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: clinic-graphrag-api
+      ports:
+        - protocol: TCP
+          port: 8000

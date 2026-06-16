@@ -1,0 +1,37 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: clinic
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: clinic-chatbot
+      app.kubernetes.io/managed-by: kustomize
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - redis.yaml
+  - neo4j.yaml
+  - neo4j-umls.yaml
+  - vllm.yaml
+  - asr.yaml
+  - tts.yaml
+  - graphrag-api.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - network-policies.yaml
+configMapGenerator:
+  - name: clinic-postgres-init
+    files:
+      - ../../migrations/001_base.sql
+      - ../../migrations/002_core_schema.sql
+      - ../../migrations/003_indexes.sql
+      - ../../migrations/004_sparse_and_graph_ready.sql
+      - ../../migrations/005_weighted_search_tsv.sql
+      - ../../migrations/006_graph_indexes.sql
+      - ../../migrations/007_feedback.sql
+      - ../../migrations/007_semantic_chunk_metadata.sql
+      - ../../migrations/008_chat_history.sql
+      - ../../migrations/009_chat_audit_labels.sql
+generatorOptions:
+  disableNameSuffixHash: true

@@ -1,0 +1,41 @@
+# CODEOWNERS file for automatic PR reviews
+
+# Global owners - require review from all these teams
+* @clinic-team
+
+# Web app owners
+/apps/web/ @web-team
+/apps/web/**/*.tsx @web-team
+/apps/web/**/*.ts @web-team
+
+# API service owners
+/services/api/ @api-team
+/services/api/**/*.py @api-team
+
+# Ingest service owners
+/services/ingest/ @ingest-team
+/services/ingest/**/*.py @ingest-team
+
+# Infrastructure owners
+/.github/ @devops-team
+/infra/ @devops-team
+/scripts/ @devops-team
+Dockerfile* @devops-team
+docker-compose.yml @devops-team
+Makefile @devops-team
+
+# Documentation
+/*.md @clinic-team
+/docs/ @clinic-team
+
+# Configuration
+.gitignore @devops-team
+.env* @devops-team
+tsconfig.json @web-team
+pyproject.toml @api-team
+
+# Test files
+/tests/ @qa-team
+**/*_test.py @qa-team
+**/*.test.ts @qa-team
+**/*.spec.ts @qa-team

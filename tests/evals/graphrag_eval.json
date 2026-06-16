@@ -1,0 +1,104 @@
+[
+  {
+    "name": "copd_guideline_grounded",
+    "retrieve": {
+      "query": "hướng dẫn điều trị COPD",
+      "top_k": 5,
+      "top_n": 3,
+      "expected_titles_any": [
+        "Chẩn đoán mức độ và điều trị BPTNMT",
+        "Hướng dẫn chẩn đoán và điều trị bệnh phổi tắc nghẽn mạn tính"
+      ],
+      "expected_terms_top_any": [
+        "copd",
+        "bptnmt",
+        "bệnh phổi tắc nghẽn mạn tính"
+      ],
+      "forbid_junk_top1": true,
+      "min_non_junk_top": 2
+    },
+    "chat": {
+      "question": "Hướng dẫn điều trị COPD nói gì?",
+      "top_k": 5,
+      "answer_must_contain_any": [
+        "BPTNMT",
+        "COPD",
+        "thuốc giãn phế quản"
+      ],
+      "min_citations": 3,
+      "min_non_junk_citations": 2,
+      "citation_titles_any": [
+        "Chẩn đoán mức độ và điều trị BPTNMT",
+        "Hướng dẫn chẩn đoán và điều trị bệnh phổi tắc nghẽn mạn tính"
+      ]
+    }
+  },
+  {
+    "name": "heart_failure_guideline_grounded",
+    "retrieve": {
+      "query": "hướng dẫn điều trị suy tim mạn tính",
+      "top_k": 5,
+      "top_n": 3,
+      "expected_titles_any": [
+        "Hướng dẫn chẩn đoán và điều trị suy tim cấp và mạn",
+        "Hướng dẫn chẩn đoán và điều trị suy tim mạn tính"
+      ],
+      "expected_terms_top_any": [
+        "suy tim",
+        "thuốc nền tảng",
+        "điều trị cụ thể"
+      ],
+      "forbid_junk_top1": true,
+      "min_non_junk_top": 2
+    },
+    "chat": {
+      "question": "Điều trị suy tim mạn tính gồm những gì?",
+      "top_k": 5,
+      "answer_must_contain_any": [
+        "ức chế men chuyển",
+        "chẹn beta",
+        "SGLT2",
+        "lợi tiểu"
+      ],
+      "min_citations": 3,
+      "min_non_junk_citations": 2,
+      "citation_titles_any": [
+        "Hướng dẫn chẩn đoán và điều trị suy tim cấp và mạn",
+        "Hướng dẫn chẩn đoán và điều trị suy tim mạn tính"
+      ]
+    }
+  },
+  {
+    "name": "breast_cancer_guideline_grounded",
+    "retrieve": {
+      "query": "hướng dẫn điều trị ung thư vú",
+      "top_k": 5,
+      "top_n": 3,
+      "expected_titles_any": [
+        "Hướng dẫn chẩn đoán và điều trị ung thư vú"
+      ],
+      "expected_terms_top_any": [
+        "ung thư vú",
+        "điều trị theo giai đoạn",
+        "các phương pháp điều trị"
+      ],
+      "forbid_junk_top1": true,
+      "min_non_junk_top": 2
+    },
+    "chat": {
+      "question": "Điều trị ung thư vú gồm những phương pháp nào?",
+      "top_k": 5,
+      "answer_must_contain_any": [
+        "phẫu thuật",
+        "xạ trị",
+        "hóa trị",
+        "trastuzumab"
+      ],
+      "min_citations": 3,
+      "min_non_junk_citations": 2,
+      "citation_titles_any": [
+        "Hướng dẫn chẩn đoán và điều trị ung thư vú"
+      ]
+    }
+  }
+]

@@ -1,0 +1,37 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: clinic-graphrag-sync
+  namespace: clinic
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: clinic-graphrag-sync
+        app.kubernetes.io/component: job
+        app.kubernetes.io/part-of: clinic-chatbot
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: graphrag-sync
+          image: clinic-graphrag:k3s
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -m
+            - app.sync
+          envFrom:
+            - secretRef:
+                name: clinic-graphrag-env
+          volumeMounts:
+            - name: kg-csv
+              mountPath: /app/kg.csv
+              subPath: kg.csv
+              readOnly: true
+      volumes:
+        - name: kg-csv
+          hostPath:
+            path: /home/llm/AnhNT/AnhNT/clinic-chatbot/kg.csv
+            type: File

@@ -1,0 +1,334 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16-trixie
+    container_name: clinic-postgres
+    env_file:
+      - ./env/db.env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinic -d clinic -h 127.0.0.1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: clinic-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  neo4j:
+    image: neo4j:5.26
+    container_name: clinic-neo4j
+    env_file:
+      - ./env/graphrag.env
+    environment:
+      NEO4J_server_memory_pagecache_size: 1G
+      NEO4J_server_memory_heap_initial__size: 1G
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_PLUGINS: '["apoc"]'
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "AUTH=\"$${NEO4J_AUTH}\"; PASS=\"$${AUTH#*/}\"; cypher-shell -a bolt://127.0.0.1:7687 -u neo4j -p \"$${PASS}\" \"RETURN 1\" || exit 1"
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  neo4j-umls:
+    image: neo4j:5.26
+    container_name: clinic-neo4j-umls
+    env_file:
+      - ./env/umls.env
+    environment:
+      NEO4J_server_memory_pagecache_size: 2G
+      NEO4J_server_memory_heap_initial__size: 2G
+      NEO4J_server_memory_heap_max__size: 2G
+      NEO4J_PLUGINS: '["apoc"]'
+    ports:
+      - "127.0.0.1:7475:7474"
+      - "127.0.0.1:7688:7687"
+    volumes:
+      - neo4j_umls_data:/data
+      - neo4j_umls_logs:/logs
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "AUTH=\"$${NEO4J_AUTH}\"; PASS=\"$${AUTH#*/}\"; cypher-shell -a bolt://127.0.0.1:7687 -u neo4j -p \"$${PASS}\" \"RETURN 1\" || exit 1"
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 40s
+    restart: unless-stopped
+
+
+  vllm-dpo:
+    image: vllm/vllm-openai:latest
+    container_name: clinic-vllm-dpo
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "0"
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      PYTORCH_NVML_BASED_CUDA_CHECK: "1"
+      CUDA_MPS_PIPE_DIRECTORY: /dev/shm
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      default:
+        aliases:
+          - vllm
+    volumes:
+      - /home/llm/models:/models
+      - /home/llm/.cache/huggingface:/root/.cache/huggingface
+    command: >
+      --model /models/Qwen3.5-9B-AWQ
+      --served-model-name qwen3_5_9b_awq
+      --host 0.0.0.0
+      --port 8000
+      --api-key local-dev
+      --max-model-len ${VLLM_MAX_MODEL_LEN:-16384}
+      --gpu-memory-utilization ${VLLM_GPU_MEMORY_UTILIZATION:-0.60}
+      --max-num-seqs ${VLLM_MAX_NUM_SEQS:-4}
+      --quantization awq
+      --reasoning-parser qwen3
+      --default-chat-template-kwargs '{"enable_thinking": false}'
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import sys,urllib.request; req=urllib.request.Request('http://127.0.0.1:8000/health', headers={'Authorization':'Bearer local-dev'}); sys.exit(0 if urllib.request.urlopen(req, timeout=5).status == 200 else 1)\""
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+  ingest:
+    build:
+      context: ../services/ingest
+    container_name: clinic-ingest
+    env_file:
+      - ./env/db.env
+      - ./env/app.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ["jobs"]
+    restart: "no"
+    volumes:
+      - ../data:/app/data
+      - /home/llm/.cache/huggingface:/home/app/.cache/huggingface
+
+  tts:
+    build:
+      context: ../services/tts
+    container_name: clinic-tts
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${TTS_DEVICE_ID:-0}"]
+              capabilities: [gpu]
+    env_file:
+      - ./env/tts.env
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${TTS_DEVICE_ID:-0}"
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+    ports:
+      - "127.0.0.1:8010:8010"
+    volumes:
+      - /home/llm/models:/models
+      - /home/llm/.cache/huggingface:/home/app/.cache/huggingface
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=5).status == 200 else 1)\""
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    profiles: ["tts"]
+    restart: unless-stopped
+
+  asr:
+    build:
+      context: ../services/asr
+    container_name: clinic-asr
+    env_file:
+      - ./env/asr.env
+    ports:
+      - "127.0.0.1:8020:8020"
+    volumes:
+      - /home/llm/models:/models
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8020/health', timeout=5).status == 200 else 1)\""
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+    restart: unless-stopped
+      
+  frontend:
+    build:
+      context: ../AStarCare
+    container_name: clinic-web
+    env_file:
+      - ./env/frontend.env
+    ports:
+      - "0.0.0.0:4173:8080"
+    depends_on:
+      graphrag-api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  graphrag-api:
+    build:
+      context: ../services/graphrag
+    container_name: clinic-graphrag-api
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0"]
+              capabilities: [gpu]
+    env_file:
+      - ./env/db.env
+      - ./env/graphrag.env
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "0"
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    depends_on:
+      neo4j:
+        condition: service_healthy
+      neo4j-umls:
+        condition: service_healthy
+      vllm-dpo:
+        condition: service_healthy
+      asr:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - /home/llm/.cache/huggingface:/home/app/.cache/huggingface
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python3 -c \"import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=5).status == 200 else 1)\""
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 300s
+    restart: unless-stopped
+
+  graphrag-sync:
+    build:
+      context: ../services/graphrag
+    container_name: clinic-graphrag-sync
+    command: ["python", "-m", "app.sync"]
+    env_file:
+      - ./env/graphrag.env
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    profiles: ["jobs"]
+    restart: "no"
+    volumes:
+      - ../kg.csv:/app/kg.csv:ro
+
+  graphrag-umls-sync:
+    build:
+      context: ../services/graphrag
+      dockerfile: Dockerfile.umls
+    container_name: clinic-graphrag-umls-sync
+    command: ["python", "-m", "app.umls_sync"]
+    env_file:
+      - ./env/umls.env
+    depends_on:
+      neo4j-umls:
+        condition: service_healthy
+    profiles: ["jobs"]
+    restart: "no"
+    volumes:
+      - ../data/umls:/app/data/umls:ro
+
+  raganything-parser:
+    build:
+      context: ..
+      dockerfile: tools/raganything/Dockerfile
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${RAGANYTHING_DEVICE_ID:-0}"]
+              capabilities: [gpu]
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${RAGANYTHING_DEVICE_ID:-0}"
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    profiles: ["jobs"]
+    restart: "no"
+    volumes:
+      - ../data/kb/clean:/work/input:ro
+      - ../data/reports/raganything:/work/output
+      - /home/llm/.cache/huggingface:/root/.cache/huggingface
+volumes:
+  postgres_data:
+  redis_data:
+  neo4j_data:
+  neo4j_logs:
+  neo4j_umls_data:
+  neo4j_umls_logs:

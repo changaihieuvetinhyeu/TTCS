@@ -1,0 +1,11 @@
+fastapi==0.116.1
+httpx==0.28.1
+neo4j==5.28.2
+psycopg[binary]==3.2.9
+python-multipart==0.0.20
+redis==5.2.1
+pydantic==2.11.7
+pydantic-settings==2.10.1
+sentence-transformers==5.1.0
+tiktoken==0.9.0
+uvicorn==0.35.0

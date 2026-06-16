@@ -1,0 +1,7 @@
+fastapi==0.116.1
+python-multipart==0.0.20
+pydantic==2.11.7
+pydantic-settings==2.10.1
+sherpa-onnx==1.12.39
+sherpa-onnx-bin==1.12.39
+uvicorn==0.35.0

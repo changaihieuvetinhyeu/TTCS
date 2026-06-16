@@ -1,0 +1,521 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - "feature/**"
+    paths-ignore:
+      - "**/*.md"
+      - ".github/CI-CD-PIPELINE.pdf"
+      - "repomix-output.xml"
+  pull_request:
+    branches:
+      - main
+      - develop
+    paths-ignore:
+      - "**/*.md"
+      - ".github/CI-CD-PIPELINE.pdf"
+      - "repomix-output.xml"
+  workflow_dispatch:
+    inputs:
+      build_images:
+        description: Build and publish Docker images
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    outputs:
+      frontend_matrix: ${{ steps.detect.outputs.frontend_matrix }}
+      python_matrix: ${{ steps.detect.outputs.python_matrix }}
+      docker_matrix: ${{ steps.detect.outputs.docker_matrix }}
+      run_frontend: ${{ steps.detect.outputs.run_frontend }}
+      run_python: ${{ steps.detect.outputs.run_python }}
+      run_docker: ${{ steps.detect.outputs.run_docker }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BUILD_IMAGES_INPUT: ${{ inputs.build_images || 'false' }}
+        run: |
+          python <<'PY'
+          from __future__ import annotations
+
+          import json
+          import os
+          import re
+          import subprocess
+
+
+          def git(*args: str) -> str:
+            return subprocess.check_output(["git", *args], text=True).strip()
+
+
+          def diff_files(base: str, head: str) -> list[str]:
+            if base == head:
+              return []
+            output = subprocess.check_output(
+              ["git", "diff", "--name-only", base, head], text=True
+            )
+            return [line for line in output.splitlines() if line]
+
+
+          def matches_any(path: str, patterns: list[str]) -> bool:
+            return any(re.search(pattern, path) for pattern in patterns)
+
+
+          def touched(patterns: list[str], files: list[str]) -> bool:
+            return any(matches_any(path, patterns) for path in files)
+
+
+          def set_output(name: str, value: str) -> None:
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"{name}={value}\n")
+
+
+          event_name = os.environ["EVENT_NAME"]
+          ref_name = os.environ["REF_NAME"]
+          build_images_input = (
+            os.environ.get("BUILD_IMAGES_INPUT", "false").lower() == "true"
+          )
+          head_sha = os.environ["HEAD_SHA"]
+
+          if event_name == "pull_request":
+            base_sha = os.environ["PR_BASE_SHA"]
+            head_sha = os.environ["PR_HEAD_SHA"]
+            files = diff_files(base_sha, head_sha)
+          elif event_name == "push":
+            before_sha = os.environ["BEFORE_SHA"]
+            if before_sha and before_sha != "0" * 40:
+              files = diff_files(before_sha, head_sha)
+            else:
+              try:
+                previous_sha = git("rev-parse", f"{head_sha}^")
+                files = diff_files(previous_sha, head_sha)
+              except subprocess.CalledProcessError:
+                files = []
+          else:
+            files = []
+
+          common_validation_patterns = [
+            r"^\.github/workflows/",
+            r"^Makefile$",
+            r"^scripts/release_check\.sh$",
+            r"^scripts/prepare_compose_env\.sh$",
+            r"^tests/smoke/",
+            r"^infra/compose(?:\.[^/]+)?\.ya?ml$",
+            r"^infra/env/.+\.env\.example$",
+          ]
+          common_validation_changed = touched(common_validation_patterns, files)
+
+          frontend_defs = [
+            {
+              "name": "apps-web",
+              "path": "apps/web",
+              "artifact": "apps-web-dist",
+              "patterns": [r"^apps/web/"],
+            },
+            {
+              "name": "astarcare",
+              "path": "AStarCare",
+              "artifact": "astarcare-dist",
+              "patterns": [r"^AStarCare/"],
+            },
+          ]
+          python_defs = [
+            {"service": "api", "patterns": [r"^services/api/"]},
+            {"service": "ingest", "patterns": [r"^services/ingest/"]},
+            {"service": "graphrag", "patterns": [r"^services/graphrag/"]},
+            {"service": "asr", "patterns": [r"^services/asr/"]},
+            {"service": "tts", "patterns": [r"^services/tts/"]},
+          ]
+          docker_defs = [
+            {
+              "name": "api",
+              "context": "services/api",
+              "image": "api",
+              "deploy_managed": False,
+              "patterns": [r"^services/api/"],
+            },
+            {
+              "name": "ingest",
+              "context": "services/ingest",
+              "image": "ingest",
+              "deploy_managed": False,
+              "patterns": [r"^services/ingest/"],
+            },
+            {
+              "name": "graphrag-api",
+              "context": "services/graphrag",
+              "image": "graphrag-api",
+              "deploy_managed": True,
+              "patterns": [r"^services/graphrag/"],
+            },
+            {
+              "name": "asr",
+              "context": "services/asr",
+              "image": "asr",
+              "deploy_managed": True,
+              "patterns": [r"^services/asr/"],
+            },
+            {
+              "name": "tts",
+              "context": "services/tts",
+              "image": "tts",
+              "deploy_managed": True,
+              "patterns": [r"^services/tts/"],
+            },
+            {
+              "name": "frontend",
+              "context": "AStarCare",
+              "image": "frontend",
+              "deploy_managed": True,
+              "patterns": [r"^AStarCare/"],
+            },
+          ]
+
+          if event_name == "workflow_dispatch":
+            frontend_matrix = {
+              "include": [
+                {
+                  "name": definition["name"],
+                  "path": definition["path"],
+                  "artifact": definition["artifact"],
+                }
+                for definition in frontend_defs
+              ]
+            }
+            python_matrix = {
+              "include": [{"service": definition["service"]} for definition in python_defs]
+            }
+          else:
+            frontend_matrix = {
+              "include": [
+                {
+                  "name": definition["name"],
+                  "path": definition["path"],
+                  "artifact": definition["artifact"],
+                }
+                for definition in frontend_defs
+                if common_validation_changed or touched(definition["patterns"], files)
+              ]
+            }
+            python_matrix = {
+              "include": [
+                {"service": definition["service"]}
+                for definition in python_defs
+                if common_validation_changed or touched(definition["patterns"], files)
+              ]
+            }
+
+          docker_matrix = {"include": []}
+          build_images_enabled = (
+            ref_name in {"main", "develop"}
+            and (
+              event_name == "push"
+              or (event_name == "workflow_dispatch" and build_images_input)
+            )
+          )
+          if build_images_enabled:
+            if event_name == "workflow_dispatch":
+              docker_matrix["include"] = [
+                {
+                  "name": definition["name"],
+                  "context": definition["context"],
+                  "image": definition["image"],
+                  "action": "build",
+                  "source_tag": ref_name,
+                  "reuse_sources": ref_name,
+                }
+                for definition in docker_defs
+              ]
+            else:
+              for definition in docker_defs:
+                image_changed = touched(definition["patterns"], files)
+                if image_changed:
+                  docker_matrix["include"].append(
+                    {
+                      "name": definition["name"],
+                      "context": definition["context"],
+                      "image": definition["image"],
+                      "action": "build",
+                      "source_tag": ref_name,
+                      "reuse_sources": ref_name,
+                    }
+                  )
+                elif definition["deploy_managed"]:
+                  reuse_sources = [ref_name]
+                  if ref_name == "develop":
+                    reuse_sources.append("main")
+                  docker_matrix["include"].append(
+                    {
+                      "name": definition["name"],
+                      "context": definition["context"],
+                      "image": definition["image"],
+                      "action": "reuse",
+                      "source_tag": ref_name,
+                      "reuse_sources": " ".join(reuse_sources),
+                    }
+                  )
+
+          set_output("frontend_matrix", json.dumps(frontend_matrix, separators=(",", ":")))
+          set_output("python_matrix", json.dumps(python_matrix, separators=(",", ":")))
+          set_output("docker_matrix", json.dumps(docker_matrix, separators=(",", ":")))
+          set_output(
+            "run_frontend",
+            "true" if frontend_matrix["include"] else "false",
+          )
+          set_output(
+            "run_python",
+            "true" if python_matrix["include"] else "false",
+          )
+          set_output(
+            "run_docker",
+            "true" if docker_matrix["include"] else "false",
+          )
+          PY
+
+  workflow-sanity:
+    name: Workflow Sanity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Validate required files
+        run: |
+          test -f .github/workflows/ci.yaml
+          test -f .github/workflows/deploy.yaml
+          test -f .github/workflows/security.yaml
+          test -f infra/compose.yaml
+          test -f infra/compose.dev.yaml
+          test -f infra/compose.prod.yaml
+          test -f infra/env/deploy.env.example
+          test -f infra/env/frontend.env.example
+          test -f infra/k8s/base/hpa.yaml
+          test -f infra/k8s/base/pdb.yaml
+          test -f infra/k8s/base/network-policies.yaml
+          test -f scripts/release_check.sh
+          test -f scripts/prepare_compose_env.sh
+          test -f tests/smoke/smoke_test.sh
+
+      - name: Check shell syntax
+        run: |
+          bash -n scripts/release_check.sh
+          bash -n scripts/prepare_compose_env.sh
+          bash -n tests/smoke/smoke_test.sh
+
+      - name: Validate compose files
+        run: make validate-compose
+
+  frontend-build:
+    name: Frontend Build (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    needs:
+      - changes
+      - workflow-sanity
+    if: needs.changes.outputs.run_frontend == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.frontend_matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: ${{ matrix.path }}/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.path }}
+        run: npm ci
+
+      - name: Run lint when configured
+        working-directory: ${{ matrix.path }}
+        shell: bash
+        run: |
+          if node -e "process.exit(require('./package.json').scripts?.lint ? 0 : 1)"; then
+            npm run lint
+          else
+            echo "No lint script defined for ${{ matrix.path }}, skipping"
+          fi
+
+      - name: Build frontend
+        working-directory: ${{ matrix.path }}
+        run: npm run build
+
+  python-validate:
+    name: Python Validate (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    needs:
+      - changes
+      - workflow-sanity
+    if: needs.changes.outputs.run_python == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.python_matrix) }}
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: services/${{ matrix.service }}/requirements.txt
+
+      - name: Install validation tooling
+        run: |
+          python -m pip install --upgrade pip
+          pip install black "isort<6" pytest
+
+      - name: Compile Python sources
+        run: python -m compileall app
+
+      - name: Run Black check
+        run: black --check app
+
+      - name: Run isort check
+        run: isort --check-only app
+
+      - name: Run tests when present
+        shell: bash
+        run: |
+          if [[ -d tests ]] && find tests -type f \( -name 'test_*.py' -o -name '*_test.py' \) | grep -q .; then
+            pip install -r requirements.txt
+            pytest
+          else
+            echo "No Python tests found for ${{ matrix.service }}, skipping"
+          fi
+
+  release-check:
+    name: Release Check
+    runs-on: ubuntu-latest
+    needs:
+      - changes
+      - workflow-sanity
+      - frontend-build
+      - python-validate
+    if: |
+      always() &&
+      needs.workflow-sanity.result == 'success' &&
+      contains(fromJSON('["success","skipped"]'), needs['frontend-build'].result) &&
+      contains(fromJSON('["success","skipped"]'), needs['python-validate'].result)
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Run release checks
+        run: make release-check-ci
+
+  docker-images:
+    name: Docker Image (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    needs:
+      - changes
+      - release-check
+    if: needs.release-check.result == 'success' && needs.changes.outputs.run_docker == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.docker_matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Compute image metadata
+        id: image-meta
+        shell: bash
+        run: |
+          namespace="$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          ref_tag="$(echo '${{ github.ref_name }}' | tr '[:upper:]' '[:lower:]' | tr '/:@' '---')"
+          echo "namespace=$namespace" >> "$GITHUB_OUTPUT"
+          echo "ref_tag=$ref_tag" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check reusable source image
+        if: matrix.action == 'reuse'
+        id: reuse-source
+        shell: bash
+        run: |
+          for source_tag in ${{ matrix.reuse_sources }}; do
+            source_image="${{ env.REGISTRY }}/${{ steps.image-meta.outputs.namespace }}/${{ matrix.image }}:${source_tag}"
+            if docker buildx imagetools inspect "$source_image" >/dev/null 2>&1; then
+              echo "available=true" >> "$GITHUB_OUTPUT"
+              echo "source_image=$source_image" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "available=false" >> "$GITHUB_OUTPUT"
+
+      - name: Reuse previously published image for this SHA
+        if: matrix.action == 'reuse' && steps.reuse-source.outputs.available == 'true'
+        shell: bash
+        run: |
+          target_image="${{ env.REGISTRY }}/${{ steps.image-meta.outputs.namespace }}/${{ matrix.image }}:${{ github.sha }}"
+          docker buildx imagetools create -t "$target_image" "${{ steps.reuse-source.outputs.source_image }}"
+
+      - name: Build and push image
+        if: matrix.action == 'build' || steps.reuse-source.outputs.available != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.image-meta.outputs.namespace }}/${{ matrix.image }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ steps.image-meta.outputs.namespace }}/${{ matrix.image }}:${{ steps.image-meta.outputs.ref_tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  notify:
+    name: CI Summary
+    runs-on: ubuntu-latest
+    needs:
+      - workflow-sanity
+      - frontend-build
+      - python-validate
+      - release-check
+      - docker-images
+    if: always()
+    steps:
+      - name: Write summary
+        run: |
+          echo "## CI result" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Workflow sanity: ${{ needs['workflow-sanity'].result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Frontend jobs: ${{ needs['frontend-build'].result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Python jobs: ${{ needs['python-validate'].result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release checks: ${{ needs['release-check'].result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Docker images: ${{ needs['docker-images'].result }}" >> "$GITHUB_STEP_SUMMARY"

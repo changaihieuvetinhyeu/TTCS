@@ -1,0 +1,14 @@
+psycopg[binary]==3.2.6
+sentence-transformers==3.4.1
+numpy==2.2.5
+python-frontmatter==1.1.0
+pydantic==2.11.4
+pydantic-settings==2.8.1
+beautifulsoup4==4.12.3
+python-docx==1.1.2
+pypdf==5.4.0
+PyYAML==6.0.2
+httpx==0.28.1
+google-genai==1.20.0
+tqdm==4.67.1
+json-repair==0.39.1

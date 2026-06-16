@@ -1,0 +1,325 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-clinic-docker
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  clinic-docker-containers.json: |
+    {
+      "annotations": {
+        "list": [
+          {
+            "builtIn": 1,
+            "datasource": "-- Grafana --",
+            "enable": true,
+            "hide": true,
+            "iconColor": "rgba(0, 211, 255, 1)",
+            "name": "Annotations & Alerts",
+            "type": "dashboard"
+          }
+        ]
+      },
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 0,
+      "links": [],
+      "panels": [
+        {
+          "datasource": "${datasource}",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "none"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 0,
+            "y": 0
+          },
+          "id": 1,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "expr": "count(container_last_seen{job=\"cadvisor\",container_label_com_docker_compose_project=\"$compose_project\",container_label_com_docker_compose_service!=\"\"})",
+              "legendFormat": "containers",
+              "refId": "A"
+            }
+          ],
+          "title": "Clinic Containers Seen",
+          "type": "stat"
+        },
+        {
+          "datasource": "${datasource}",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "unit": "cores"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 4
+          },
+          "id": 2,
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{job=\"cadvisor\",container_label_com_docker_compose_project=\"$compose_project\",container_label_com_docker_compose_service!=\"\",image!=\"\"}[5m])) by (container_label_com_docker_compose_service)",
+              "legendFormat": "{{container_label_com_docker_compose_service}}",
+              "refId": "A"
+            }
+          ],
+          "title": "CPU by Compose Service",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "${datasource}",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 4
+          },
+          "id": 3,
+          "targets": [
+            {
+              "expr": "sum(container_memory_working_set_bytes{job=\"cadvisor\",container_label_com_docker_compose_project=\"$compose_project\",container_label_com_docker_compose_service!=\"\",image!=\"\"}) by (container_label_com_docker_compose_service)",
+              "legendFormat": "{{container_label_com_docker_compose_service}}",
+              "refId": "A"
+            }
+          ],
+          "title": "Memory Working Set by Compose Service",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "${datasource}",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 12
+          },
+          "id": 4,
+          "targets": [
+            {
+              "expr": "sum(rate(container_network_receive_bytes_total{job=\"cadvisor\",container_label_com_docker_compose_project=\"$compose_project\",container_label_com_docker_compose_service!=\"\",image!=\"\"}[5m])) by (container_label_com_docker_compose_service)",
+              "legendFormat": "{{container_label_com_docker_compose_service}} rx",
+              "refId": "A"
+            },
+            {
+              "expr": "sum(rate(container_network_transmit_bytes_total{job=\"cadvisor\",container_label_com_docker_compose_project=\"$compose_project\",container_label_com_docker_compose_service!=\"\",image!=\"\"}[5m])) by (container_label_com_docker_compose_service)",
+              "legendFormat": "{{container_label_com_docker_compose_service}} tx",
+              "refId": "B"
+            }
+          ],
+          "title": "Network by Compose Service",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "${datasource}",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 12
+          },
+          "id": 5,
+          "targets": [
+            {
+              "expr": "sum(container_fs_usage_bytes{job=\"cadvisor\",container_label_com_docker_compose_project=\"$compose_project\",container_label_com_docker_compose_service!=\"\",image!=\"\"}) by (container_label_com_docker_compose_service)",
+              "legendFormat": "{{container_label_com_docker_compose_service}}",
+              "refId": "A"
+            }
+          ],
+          "title": "Filesystem Usage by Compose Service",
+          "type": "timeseries"
+        },
+        {
+          "datasource": "${datasource}",
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 9,
+            "w": 24,
+            "x": 0,
+            "y": 20
+          },
+          "id": 6,
+          "options": {
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "Memory"
+              }
+            ]
+          },
+          "targets": [
+            {
+              "expr": "sum(container_memory_working_set_bytes{job=\"cadvisor\",container_label_com_docker_compose_project=\"$compose_project\",container_label_com_docker_compose_service!=\"\",image!=\"\"}) by (container_label_com_docker_compose_service)",
+              "format": "table",
+              "instant": true,
+              "legendFormat": "__auto",
+              "refId": "A"
+            },
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{job=\"cadvisor\",container_label_com_docker_compose_project=\"$compose_project\",container_label_com_docker_compose_service!=\"\",image!=\"\"}[5m])) by (container_label_com_docker_compose_service)",
+              "format": "table",
+              "instant": true,
+              "legendFormat": "__auto",
+              "refId": "B"
+            }
+          ],
+          "title": "Clinic Compose Services Snapshot",
+          "transformations": [
+            {
+              "id": "seriesToRows",
+              "options": {}
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "Time": true
+                },
+                "indexByName": {
+                  "Metric": 0,
+                  "Value": 1
+                },
+                "renameByName": {
+                  "Metric": "Metric",
+                  "Value": "Value"
+                }
+              }
+            }
+          ],
+          "type": "table"
+        }
+      ],
+      "refresh": "15s",
+      "schemaVersion": 39,
+      "style": "dark",
+      "tags": [
+        "clinic",
+        "docker",
+        "cadvisor"
+      ],
+      "templating": {
+        "list": [
+          {
+            "current": {
+              "selected": true,
+              "text": "Prometheus",
+              "value": "Prometheus"
+            },
+            "hide": 0,
+            "includeAll": false,
+            "label": "Datasource",
+            "multi": false,
+            "name": "datasource",
+            "options": [],
+            "query": "prometheus",
+            "refresh": 1,
+            "regex": "",
+            "type": "datasource"
+          },
+          {
+            "current": {
+              "selected": true,
+              "text": "infra",
+              "value": "infra"
+            },
+            "hide": 0,
+            "includeAll": false,
+            "label": "Compose Project",
+            "multi": false,
+            "name": "compose_project",
+            "options": [
+              {
+                "selected": true,
+                "text": "infra",
+                "value": "infra"
+              }
+            ],
+            "query": "infra",
+            "type": "custom"
+          }
+        ]
+      },
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "timezone": "",
+      "title": "Clinic Docker Containers",
+      "uid": "clinic-docker-containers",
+      "version": 1,
+      "weekStart": ""
+    }

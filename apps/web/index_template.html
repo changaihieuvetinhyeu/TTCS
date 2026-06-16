@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>A* Care - Concierge Chat</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Product+Sans:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-error": "#ffffff",
+                        "primary-fixed-dim": "#b8c4ff",
+                        "tertiary-fixed-dim": "#fabd05",
+                        "surface-container": "#ebeef2",
+                        "surface-container-high": "#e5e8ec",
+                        "surface-container-highest": "#e0e3e7",
+                        "surface-container-lowest": "#ffffff",
+                        "error-container": "#ffdad6",
+                        "background": "#f7fafe",
+                        "secondary": "#1561a1",
+                        "on-primary-fixed-variant": "#213da0",
+                        "tertiary-fixed": "#ffdf9e",
+                        "on-tertiary-fixed": "#261a00",
+                        "on-primary-container": "#7e96fd",
+                        "on-error-container": "#93000a",
+                        "on-secondary": "#ffffff",
+                        "surface-variant": "#e0e3e7",
+                        "on-primary": "#ffffff",
+                        "outline-variant": "#c5c5d4",
+                        "secondary-fixed-dim": "#a0caff",
+                        "on-surface": "#181c1f",
+                        "on-secondary-fixed-variant": "#00497e",
+                        "secondary-fixed": "#d2e4ff",
+                        "inverse-on-surface": "#eef1f5",
+                        "primary-container": "#00278d",
+                        "tertiary": "#291d00",
+                        "surface": "#f7fafe",
+                        "secondary-container": "#7ebaff",
+                        "primary": "#00165b",
+                        "inverse-primary": "#b8c4ff",
+                        "outline": "#757684",
+                        "on-secondary-fixed": "#001c37",
+                        "on-background": "#181c1f",
+                        "on-tertiary-container": "#c59400",
+                        "on-tertiary-fixed-variant": "#5b4300",
+                        "on-secondary-container": "#00497f",
+                        "on-primary-fixed": "#001454",
+                        "tertiary-container": "#443100",
+                        "error": "#ba1a1a",
+                        "on-surface-variant": "#444652",
+                        "on-tertiary": "#ffffff",
+                        "surface-tint": "#3d56b9",
+                        "surface-dim": "#d7dade",
+                        "surface-bright": "#f7fafe",
+                        "inverse-surface": "#2d3134",
+                        "primary-fixed": "#dde1ff",
+                        "surface-container-low": "#f1f4f8"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "1.5rem",
+                        "full": "9999px"
+                    },
+                    "fontFamily": {
+                        "headline": ["'Product Sans'", "sans-serif"],
+                        "body": ["'Product Sans'", "sans-serif"],
+                        "label": ["'Product Sans'", "sans-serif"]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { font-family: 'Product Sans', sans-serif; }
+        .material-symbols-outlined { font-family: 'Material Symbols Outlined', sans-serif; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+    </style>
+</head>
+<body class="bg-surface text-on-surface antialiased overflow-hidden">
+<header class="fixed top-0 w-full z-50 flex justify-between items-center h-16 px-6 bg-[#f7fafe]/80 dark:bg-[#181c1f]/80 backdrop-blur-xl no-border shadow-none">
+<div class="flex items-center gap-3">
+<img alt="A* Care" class="h-8 w-8 object-contain" data-alt="Minimalist geometric logo icon in deep navy blue on a transparent background, conveying modern healthcare" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAM-ca5wW3t7-w7fK8lxxhCAsEELyggMxXT9a3NUNCKz8aE21k9dKsDEH_q7r8QWO1SUxZpD8XUULDN9Uc0nfTVqntPRRBt8O-hOcqzZoFKq7VSlPjNG4ncb6wsWVXfE3H2wj5m-fK7bLATkoufG6ax_CM6V5pCR2jUSUzP2qNuSR845uOfwdCw5tOzPt5dCVR2AlwS1fcIpjTGt8enGhEmW9UaDsG4p5AGb638KPBojSP7PJfxLWJ-b0_raW9fsTWAIpQ7rjI2b-c"/>
+<span class="text-xl font-bold tracking-tight text-[#00165b] dark:text-[#ffffff]">A* Care</span>
+</div>
+<div class="flex items-center">
+<span class="material-symbols-outlined text-[#00278d] dark:text-[#7ebaff] cursor-pointer active:opacity-70 hover:bg-[#f1f4f8] dark:hover:bg-[#2d3135] transition-colors p-2 rounded-full">account_circle</span>
+</div>
+</header>
+<nav class="h-screen w-72 flex flex-col hidden lg:flex fixed left-0 top-0 pt-16 p-4 space-y-4 bg-[#f1f4f8] dark:bg-[#1f2123] no-border shadow-none z-40 border-r border-transparent">
+<button class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-primary to-primary-container text-on-primary py-3 px-4 rounded-xl font-medium shadow-[0_8px_32px_rgba(24,28,31,0.06)] hover:opacity-90 transition-opacity scale-95 active:scale-90">
+<span class="material-symbols-outlined">add</span>
+            New Consultation
+        </button>
+<div class="flex-1 overflow-y-auto space-y-2 mt-6">
+<h3 class="text-xs font-semibold text-[#444652] uppercase tracking-wider mb-3 px-2">Recent Health Query</h3>
+<a class="flex items-center gap-3 p-3 bg-[#ffffff] dark:bg-[#2d3135] text-[#00278d] dark:text-[#ffffff] rounded-xl shadow-sm scale-95 active:scale-90 transition-transform font-medium text-sm" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">science</span>
+                Lab Results Discussion
+            </a>
+<a class="flex items-center gap-3 p-3 text-[#444652] dark:text-[#c5c5d4] hover:bg-[#f7fafe]/50 hover:bg-[#ffffff]/80 dark:hover:bg-[#2d3135] rounded-xl transition-all scale-95 active:scale-90 font-medium text-sm" href="#">
+<span class="material-symbols-outlined">medication</span>
+                Medication Schedule
+            </a>
+<a class="flex items-center gap-3 p-3 text-[#444652] dark:text-[#c5c5d4] hover:bg-[#f7fafe]/50 hover:bg-[#ffffff]/80 dark:hover:bg-[#2d3135] rounded-xl transition-all scale-95 active:scale-90 font-medium text-sm" href="#">
+<span class="material-symbols-outlined">event</span>
+                Follow-up Appointment
+            </a>
+<a class="flex items-center gap-3 p-3 text-[#444652] dark:text-[#c5c5d4] hover:bg-[#f7fafe]/50 hover:bg-[#ffffff]/80 dark:hover:bg-[#2d3135] rounded-xl transition-all scale-95 active:scale-90 font-medium text-sm" href="#">
+<span class="material-symbols-outlined">history</span>
+                Previous Consultations
+            </a>
+</div>
+<div class="pt-4 space-y-1">
+<a class="flex items-center gap-3 p-3 text-[#444652] dark:text-[#c5c5d4] hover:bg-[#ffffff]/80 dark:hover:bg-[#2d3135] rounded-xl transition-all text-sm font-medium" href="#">
+<span class="material-symbols-outlined">settings</span>
+                Settings
+            </a>
+<a class="flex items-center gap-3 p-3 text-[#444652] dark:text-[#c5c5d4] hover:bg-[#ffffff]/80 dark:hover:bg-[#2d3135] rounded-xl transition-all text-sm font-medium" href="#">
+<span class="material-symbols-outlined">help</span>
+                Help Center
+            </a>
+</div>
+</nav>
+<main class="h-screen pt-16 lg:pl-72 flex flex-col bg-surface relative">
+<div class="flex-1 overflow-y-auto px-4 md:px-8 py-8 pb-32 space-y-10 w-full mx-auto max-w-6xl lg:px-12">
+<div class="flex flex-col items-center justify-center pt-10 pb-6 text-center space-y-4">
+<img alt="A* Care" class="h-16 w-16 object-contain opacity-80" data-alt="Minimalist geometric logo icon in deep navy blue on a transparent background, conveying modern healthcare" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAQhOsHP0-Dlk1f2f1DQcg2YQg5He8lerQ9vbMVIxL58ExAhtGrfoV1wnfvFlEFDNh8q2muNo72xm8JtPvRcBLuHG31vaSR-0nY68nAe9BDaj1UvQLJRFSyKABKpk2h2inthf4exY-bTXDoVFGu31Ep4ubYMqwmZqI7yUvTGcthWtjWyF7OPLsMmxTwmYX2O9JiG9lEoS-ivg7jyIdIJVQYqOZFIt9wbEBLc1SeHMdTCvATyQwXEuWp5S8dr5LVCL825GrEa2XFghY"/>
+<h1 class="text-[2.75rem] font-bold text-on-surface tracking-tight leading-tight">Good morning, Sarah.</h1>
+<p class="text-on-surface-variant text-base max-w-lg">I am your medical concierge. How can I assist you with your health journey today?</p>
+</div>
+<div class="flex flex-col gap-2 max-w-[85%] self-end ml-auto items-end"><div class="bg-surface-container-high text-on-surface p-5 rounded-[1.5rem] rounded-br-[0.25rem] text-base leading-relaxed font-medium">
+                    Can you help me understand the lipid panel results from my blood test yesterday?
+                </div></div>
+<div class="flex gap-4 max-w-[90%]">
+<div class="flex-shrink-0 mt-1">
+<div class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center">
+<img alt="A* Care" class="h-5 w-5 object-contain" data-alt="Minimalist geometric logo icon in deep navy blue on a transparent background, conveying modern healthcare" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCNSZfW9sUIazKuvSZgOWOdnyezGA1b4wVkUKlYFSHW0Z97Ojz-WEN4jjpVizDnCY7T58qhZ14fqWk-TO097dQzj976lx4PvxujmZDfLOWr4FLo6w9-SyCV717bYEVyGb6cWTrvxodVoh7SNmrEk9sGfYFZX3QyeQVVN2mz6uKv0zfsgIncYNw7PQQ2dCt0txmP3lN3CKjiHnwwPLeu9yHwwKlMWcHhgVYEHYwIEss-oR9_noNNmn8TfYX4Sr-RuDvPsGrRltP-jw4"/>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-6 rounded-[1.5rem] text-on-surface text-base leading-[1.6] space-y-4">
+<p>Of course. I've accessed your latest lab results from Dr. Chen's office. Your lipid panel measures the fats in your blood, which is crucial for assessing cardiovascular health.</p>
+<div class="bg-surface-container-low p-5 rounded-xl space-y-3 mt-4">
+<h4 class="font-semibold text-on-surface">Key Findings:</h4>
+<ul class="space-y-2 text-on-surface-variant">
+<li class="flex justify-between items-center">
+<span>Total Cholesterol</span>
+<span class="font-medium text-on-surface">185 mg/dL <span class="text-sm font-normal text-outline ml-2">(Optimal &lt; 200)</span></span>
+</li>
+<li class="flex justify-between items-center">
+<span>LDL (Bad Cholesterol)</span>
+<span class="font-medium text-on-surface">112 mg/dL <span class="text-sm font-normal text-outline ml-2">(Near Optimal 100-129)</span></span>
+</li>
+<li class="flex justify-between items-center">
+<span>HDL (Good Cholesterol)</span>
+<span class="font-medium text-on-surface">58 mg/dL <span class="text-sm font-normal text-outline ml-2">(Desirable &gt; 50)</span></span>
+</li>
+</ul>
+</div>
+<p>Overall, your numbers look very healthy and show improvement since your last test six months ago. The slight elevation in LDL is manageable and typically responds well to continued dietary fiber intake.</p>
+</div>
+</div>
+</div>
+<div class="absolute bottom-0 left-0 lg:left-72 right-0 p-6 bg-gradient-to-t from-surface via-surface to-transparent pointer-events-none h-32 flex items-end justify-center">
+<div class="w-full max-w-3xl pointer-events-auto">
+<div class="bg-surface-container-lowest/80 backdrop-blur-2xl rounded-full p-2 pl-4 pr-2 flex items-center shadow-[0_8px_32px_rgba(24,28,31,0.06)] ring-1 ring-outline-variant/15">
+<button class="p-2 text-on-surface-variant hover:text-on-surface transition-colors rounded-full flex items-center justify-center"><span class="material-symbols-outlined text-[1.5rem]">add</span></button>
+<input class="flex-1 bg-transparent border-none focus:ring-0 text-on-surface placeholder:text-on-surface-variant/70 text-base py-3 px-2 font-medium" placeholder="Ask A* Care anything..." type="text"/>
+<button class="h-10 w-10 rounded-full flex items-center justify-center hover:opacity-90 transition-opacity ml-2 text-primary bg-[#f0f0f0] hover:bg-[#e0e0e0]"><span class="material-symbols-outlined text-[1.25rem]" style="font-variation-settings: 'FILL' 1;">send</span></button>
+</div>
+<div class="text-center mt-3 text-[0.75rem] text-on-surface-variant font-medium">
+                    A* Care can make mistakes. Consider verifying critical medical information with a licensed professional.
+                </div>
+</div>
+</div>
+</main>
+</body></html>

@@ -1,0 +1,54 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: clinic-raganything-parser
+  namespace: clinic
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: clinic-raganything-parser
+        app.kubernetes.io/component: job
+        app.kubernetes.io/part-of: clinic-chatbot
+    spec:
+      restartPolicy: Never
+      runtimeClassName: nvidia
+      containers:
+        - name: raganything-parser
+          image: clinic-raganything:k3s
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: compute,utility
+          resources:
+            requests:
+              cpu: "2"
+              memory: 8Gi
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              memory: 16Gi
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: kb-input
+              mountPath: /work/input
+              readOnly: true
+            - name: raganything-output
+              mountPath: /work/output
+            - name: hf-cache
+              mountPath: /root/.cache/huggingface
+      volumes:
+        - name: kb-input
+          hostPath:
+            path: /home/llm/AnhNT/AnhNT/clinic-chatbot/data/kb/clean
+            type: Directory
+        - name: raganything-output
+          hostPath:
+            path: /home/llm/AnhNT/AnhNT/clinic-chatbot/data/reports/raganything
+            type: DirectoryOrCreate
+        - name: hf-cache
+          hostPath:
+            path: /home/llm/.cache/huggingface
+            type: DirectoryOrCreate

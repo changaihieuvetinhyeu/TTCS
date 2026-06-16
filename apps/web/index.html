@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A* Care - Concierge Chat</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-error": "#ffffff",
+                        "primary-fixed-dim": "#b8c4ff",
+                        "tertiary-fixed-dim": "#fabd05",
+                        "surface-container": "#ebeef2",
+                        "surface-container-high": "#e5e8ec",
+                        "surface-container-highest": "#e0e3e7",
+                        "surface-container-lowest": "#ffffff",
+                        "error-container": "#ffdad6",
+                        "background": "#f7fafe",
+                        "secondary": "#1561a1",
+                        "on-primary-fixed-variant": "#213da0",
+                        "tertiary-fixed": "#ffdf9e",
+                        "on-tertiary-fixed": "#261a00",
+                        "on-primary-container": "#7e96fd",
+                        "on-error-container": "#93000a",
+                        "on-secondary": "#ffffff",
+                        "surface-variant": "#e0e3e7",
+                        "on-primary": "#ffffff",
+                        "outline-variant": "#c5c5d4",
+                        "secondary-fixed-dim": "#a0caff",
+                        "on-surface": "#181c1f",
+                        "on-secondary-fixed-variant": "#00497e",
+                        "secondary-fixed": "#d2e4ff",
+                        "inverse-on-surface": "#eef1f5",
+                        "primary-container": "#00278d",
+                        "tertiary": "#291d00",
+                        "surface": "#f7fafe",
+                        "secondary-container": "#7ebaff",
+                        "primary": "#00165b",
+                        "inverse-primary": "#b8c4ff",
+                        "outline": "#757684",
+                        "on-secondary-fixed": "#001c37",
+                        "on-background": "#181c1f",
+                        "on-tertiary-container": "#c59400",
+                        "on-tertiary-fixed-variant": "#5b4300",
+                        "on-secondary-container": "#00497f",
+                        "on-primary-fixed": "#001454",
+                        "tertiary-container": "#443100",
+                        "error": "#ba1a1a",
+                        "on-surface-variant": "#444652",
+                        "on-tertiary": "#ffffff",
+                        "surface-tint": "#3d56b9",
+                        "surface-dim": "#d7dade",
+                        "surface-bright": "#f7fafe",
+                        "inverse-surface": "#2d3134",
+                        "primary-fixed": "#dde1ff",
+                        "surface-container-low": "#f1f4f8"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "1.5rem",
+                        "full": "9999px"
+                    },
+                    "fontFamily": {
+                        "headline": ["'Inter'", "sans-serif"],
+                        "body": ["'Inter'", "sans-serif"],
+                        "label": ["'Inter'", "sans-serif"]
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+      /* Dark mode global overrides — unified #131314 */
+      html.dark body {
+        background-color: #131314 !important;
+        color: #e3e3e3 !important;
+      }
+      html.dark .bg-surface { background-color: #131314 !important; }
+
+      /* Sidebar items dark hover — subtle blue tint */
+      html.dark nav .group:hover { background: rgba(184, 196, 255, 0.08) !important; }
+    </style>
+  </head>
+  <body class="bg-surface text-on-surface antialiased overflow-hidden">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

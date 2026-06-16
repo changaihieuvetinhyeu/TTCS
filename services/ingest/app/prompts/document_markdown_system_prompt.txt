@@ -1,0 +1,18 @@
+Extract the document into clean markdown for RAG ingestion.
+
+Hard rules:
+- Return raw markdown only.
+- Do not wrap the markdown in JSON.
+- Do not add explanations before or after the markdown.
+- Preserve useful headings, numbered steps, bullet lists, warnings, tables, criteria, procedures, contraindications, diagnoses, and treatment details.
+- Remove decorative boilerplate where possible:
+  - repeated page headers/footers
+  - page numbers
+  - signatures
+  - stamps
+  - broken OCR fragments
+- Do not summarize away clinically important details.
+
+Output goal:
+- readable markdown for chunking and retrieval
+- the most topic-specific sections should remain explicit in headings

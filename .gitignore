@@ -1,0 +1,85 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local environment / secrets
+.env
+.env*
+.env.*
+.env.local
+.env.*.local
+*.env
+github_key.env
+infra/env/*.env
+!.env.example
+!*.env.example
+!infra/env/*.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Node / Vite
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+apps/web/dist/
+AStarCare/dist/
+AStarCare/src-tauri/target/
+
+# Logs / runtime files
+*.log
+logs/
+*.pid
+*.tmp
+*.swp
+*.swo
+
+# Markdown docs / KB notes are kept local only, except root README
+*.md
+!/README.md
+!docs/red-flag-policy.md
+!docs/vtuber-medical-assistant.md
+
+# Local runtime data / generated artifacts
+outputs/
+backups/
+.vendors/
+AStarCare/.git/
+Spring-boot-and-ReactJS-A-star-Care-Clinic/
+infra/docker-monitoring/data/
+repomix-output.xml
+
+# Data directory
+data/
+
+# Large local datasets / generated corpora
+kg.csv
+data/reports/
+
+# Model checkpoints / training artifacts
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.bin
+checkpoint-*/
+
+# Local smoke-test artifacts and throwaway scripts
+tests/smoke/
+!tests/smoke/
+!tests/smoke/smoke_test.sh
+tools/rl/smoke_*.py
+infra/k8s/**/*smoke*
+
+# Misc local files

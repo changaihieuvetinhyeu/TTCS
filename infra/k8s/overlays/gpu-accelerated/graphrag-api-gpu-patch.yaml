@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clinic-graphrag-api
+spec:
+  template:
+    spec:
+      runtimeClassName: nvidia
+      containers:
+        - name: graphrag-api
+          resources:
+            requests:
+              cpu: "2"
+              memory: 4Gi
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              memory: 10Gi
+              nvidia.com/gpu: "1"
+          env:
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: all

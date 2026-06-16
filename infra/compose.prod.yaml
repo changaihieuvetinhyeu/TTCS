@@ -1,0 +1,31 @@
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  vllm-dpo:
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  frontend:
+    image: ${IMAGE_REGISTRY:-ghcr.io}/${IMAGE_NAMESPACE:-example/clinic-chatbot}/frontend:${IMAGE_TAG:-develop}
+    pull_policy: always
+    ports:
+      - "0.0.0.0:4173:8080"
+
+  graphrag-api:
+    image: ${IMAGE_REGISTRY:-ghcr.io}/${IMAGE_NAMESPACE:-example/clinic-chatbot}/graphrag-api:${IMAGE_TAG:-develop}
+    pull_policy: always
+    environment:
+      APP_ENV: prod
+      LOG_LEVEL: INFO
+    ports:
+      - "0.0.0.0:8090:8090"
+
+  asr:
+    image: ${IMAGE_REGISTRY:-ghcr.io}/${IMAGE_NAMESPACE:-example/clinic-chatbot}/asr:${IMAGE_TAG:-develop}
+    pull_policy: always
+
+  tts:
+    image: ${IMAGE_REGISTRY:-ghcr.io}/${IMAGE_NAMESPACE:-example/clinic-chatbot}/tts:${IMAGE_TAG:-develop}
+    pull_policy: always

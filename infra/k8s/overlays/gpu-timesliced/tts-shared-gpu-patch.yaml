@@ -1,0 +1,9 @@
+- op: add
+  path: /spec/template/spec/runtimeClassName
+  value: nvidia
+- op: add
+  path: /spec/template/spec/containers/0/resources/requests/nvidia.com~1gpu.shared
+  value: "1"
+- op: add
+  path: /spec/template/spec/containers/0/resources/limits/nvidia.com~1gpu.shared
+  value: "1"

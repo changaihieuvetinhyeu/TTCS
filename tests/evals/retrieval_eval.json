@@ -1,0 +1,22 @@
+[
+  {
+    "query": "Phòng khám mở cửa lúc nào?",
+    "must_have_title": "FAQ giờ làm việc"
+  },
+  {
+    "query": "Đặt lịch khám như thế nào?",
+    "must_have_title": "Hướng dẫn đặt lịch khám"
+  },
+  {
+    "query": "Trước khi xét nghiệm máu có cần nhịn ăn không?",
+    "must_have_title": "Hướng dẫn chuẩn bị trước khi xét nghiệm máu"
+  },
+  {
+    "query": "Trước khi xét nghiệm máu có được uống nước không?",
+    "must_have_title": "Hướng dẫn chuẩn bị trước khi xét nghiệm máu"
+  },
+  {
+    "query": "Đi khám dùng bảo hiểm y tế cần mang giấy tờ gì?",
+    "must_have_title": "Hướng dẫn dùng bảo hiểm y tế"
+  }
+]

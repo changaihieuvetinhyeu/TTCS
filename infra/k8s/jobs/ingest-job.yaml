@@ -1,0 +1,39 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: clinic-ingest
+  namespace: clinic
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: clinic-ingest
+        app.kubernetes.io/component: job
+        app.kubernetes.io/part-of: clinic-chatbot
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: ingest
+          image: clinic-ingest:k3s
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - secretRef:
+                name: clinic-db-env
+            - secretRef:
+                name: clinic-app-env
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: hf-cache
+              mountPath: /root/.cache/huggingface
+      volumes:
+        - name: data
+          hostPath:
+            path: /home/llm/AnhNT/AnhNT/clinic-chatbot/data
+            type: Directory
+        - name: hf-cache
+          hostPath:
+            path: /home/llm/.cache/huggingface
+            type: DirectoryOrCreate

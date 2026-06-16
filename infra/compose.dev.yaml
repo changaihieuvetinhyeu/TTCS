@@ -1,0 +1,9 @@
+services:
+  graphrag-api:
+    environment:
+      APP_ENV: dev
+      LOG_LEVEL: DEBUG
+
+  vllm-dpo:
+    environment:
+      VLLM_LOGGING_LEVEL: INFO

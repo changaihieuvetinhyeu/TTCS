@@ -1,0 +1,36 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: clinic-graphrag-umls-sync
+  namespace: clinic
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: clinic-graphrag-umls-sync
+        app.kubernetes.io/component: job
+        app.kubernetes.io/part-of: clinic-chatbot
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: graphrag-umls-sync
+          image: clinic-graphrag-umls:k3s
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -m
+            - app.umls_sync
+          envFrom:
+            - secretRef:
+                name: clinic-umls-env
+          volumeMounts:
+            - name: umls-source
+              mountPath: /app/data/umls
+              readOnly: true
+      volumes:
+        - name: umls-source
+          hostPath:
+            path: /home/llm/AnhNT/AnhNT/clinic-chatbot/data/umls
+            type: Directory
